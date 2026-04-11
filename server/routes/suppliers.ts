@@ -1,15 +1,14 @@
 import { RequestHandler } from 'express';
-import getDatabase from '../db';
+import { queryAll, queryOne, run } from '../db';
 
-export const getSuppliers: RequestHandler = (req, res) => {
+export const getSuppliers: RequestHandler = async (req, res) => {
   try {
-    const db = getDatabase();
     // Parameterized query - safe from SQL injection
-    const suppliers = db.prepare(`
+    const suppliers = queryAll(`
       SELECT id, name, email, phone, address, city, country, created_at, updated_at
       FROM suppliers
       ORDER BY created_at DESC
-    `).all();
+    `);
     
     res.json(suppliers);
   } catch (error) {
@@ -17,17 +16,16 @@ export const getSuppliers: RequestHandler = (req, res) => {
   }
 };
 
-export const getSupplierById: RequestHandler = (req, res) => {
+export const getSupplierById: RequestHandler = async (req, res) => {
   try {
-    const db = getDatabase();
     const { id } = req.params;
     
     // Parameterized query prevents SQL injection
-    const supplier = db.prepare(`
+    const supplier = queryOne(`
       SELECT id, name, email, phone, address, city, country, created_at, updated_at
       FROM suppliers
       WHERE id = ?
-    `).get(id);
+    `, [id]);
     
     if (!supplier) {
       return res.status(404).json({ error: 'Supplier not found' });
@@ -39,9 +37,8 @@ export const getSupplierById: RequestHandler = (req, res) => {
   }
 };
 
-export const createSupplier: RequestHandler = (req, res) => {
+export const createSupplier: RequestHandler = async (req, res) => {
   try {
-    const db = getDatabase();
     const { name, email, phone, address, city, country } = req.body;
     
     // Validate required fields
@@ -49,15 +46,14 @@ export const createSupplier: RequestHandler = (req, res) => {
       return res.status(400).json({ error: 'Missing required fields' });
     }
     
-    // Parameterized query prevents SQL injection
-    const stmt = db.prepare(`
-      INSERT INTO suppliers (name, email, phone, address, city, country)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `);
-    
     try {
-      const result = stmt.run(name, email, phone, address, city, country);
-      const supplier = db.prepare('SELECT * FROM suppliers WHERE id = ?').get(result.lastInsertRowid);
+      // Parameterized query prevents SQL injection
+      const result = run(`
+        INSERT INTO suppliers (name, email, phone, address, city, country)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `, [name, email, phone, address, city, country]);
+      
+      const supplier = queryOne('SELECT * FROM suppliers WHERE id = ?', [result.lastInsertRowid]);
       res.status(201).json(supplier);
     } catch (err: any) {
       if (err.message.includes('UNIQUE constraint failed')) {
@@ -70,9 +66,8 @@ export const createSupplier: RequestHandler = (req, res) => {
   }
 };
 
-export const updateSupplier: RequestHandler = (req, res) => {
+export const updateSupplier: RequestHandler = async (req, res) => {
   try {
-    const db = getDatabase();
     const { id } = req.params;
     const { name, email, phone, address, city, country } = req.body;
     
@@ -82,21 +77,20 @@ export const updateSupplier: RequestHandler = (req, res) => {
     }
     
     // Check if supplier exists
-    const existing = db.prepare('SELECT id FROM suppliers WHERE id = ?').get(id);
+    const existing = queryOne('SELECT id FROM suppliers WHERE id = ?', [id]);
     if (!existing) {
       return res.status(404).json({ error: 'Supplier not found' });
     }
     
-    // Parameterized query prevents SQL injection
-    const stmt = db.prepare(`
-      UPDATE suppliers 
-      SET name = ?, email = ?, phone = ?, address = ?, city = ?, country = ?, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `);
-    
     try {
-      stmt.run(name, email, phone, address, city, country, id);
-      const supplier = db.prepare('SELECT * FROM suppliers WHERE id = ?').get(id);
+      // Parameterized query prevents SQL injection
+      run(`
+        UPDATE suppliers 
+        SET name = ?, email = ?, phone = ?, address = ?, city = ?, country = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `, [name, email, phone, address, city, country, id]);
+      
+      const supplier = queryOne('SELECT * FROM suppliers WHERE id = ?', [id]);
       res.json(supplier);
     } catch (err: any) {
       if (err.message.includes('UNIQUE constraint failed')) {
@@ -109,19 +103,18 @@ export const updateSupplier: RequestHandler = (req, res) => {
   }
 };
 
-export const deleteSupplier: RequestHandler = (req, res) => {
+export const deleteSupplier: RequestHandler = async (req, res) => {
   try {
-    const db = getDatabase();
     const { id } = req.params;
     
     // Check if supplier exists
-    const existing = db.prepare('SELECT id FROM suppliers WHERE id = ?').get(id);
+    const existing = queryOne('SELECT id FROM suppliers WHERE id = ?', [id]);
     if (!existing) {
       return res.status(404).json({ error: 'Supplier not found' });
     }
     
     // Parameterized query prevents SQL injection
-    db.prepare('DELETE FROM suppliers WHERE id = ?').run(id);
+    run('DELETE FROM suppliers WHERE id = ?', [id]);
     
     res.status(204).send();
   } catch (error) {
